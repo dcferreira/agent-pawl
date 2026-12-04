@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/dcferreira/agent-pawl/internal/journal"
@@ -160,5 +161,80 @@ func mustWrite(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+const spillHookWF = `workflow: spillwf
+start: review
+state:
+  done: {type: string, default: ""}
+steps:
+  - id: review
+    kind: agentic
+    description: "review the diff"
+    context: ["big.diff"]
+    writes:
+      done: {type: string}
+    postcondition: {all_set: [done]}
+    next: done
+terminal:
+  done: {status: ok, message: "ok"}
+`
+
+// startSpillRun starts spillwf, whose one context entry is over the
+// per-entry limit, with PAWL_STATE_DIR pointing through a symlink (as
+// macOS's /var does), and returns the working copy and the path the
+// DISPATCH block printed for the spilled entry.
+func startSpillRun(t *testing.T, enforced bool) (root, printed string) {
+	t.Helper()
+	root = setupWorkingCopy(t)
+	realState := t.TempDir()
+	linkedState := filepath.Join(t.TempDir(), "state-link")
+	if err := os.Symlink(realState, linkedState); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(journal.EnvStateDir, linkedState)
+	if enforced {
+		t.Setenv("PAWL_ENFORCEMENT", "")
+		if err := journal.WriteHeartbeat(root, "s1", nowFunc()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeWorkflow(t, root, "spillwf", spillHookWF)
+	writeContextFile(t, root, "big.diff", strings.Repeat("+x\n", contextEntryInlineMax))
+	var out, errb bytes.Buffer
+	if code := Run([]string{"pawl", "run", "spillwf"}, &out, &errb); code != 0 {
+		t.Fatalf("run: %d %s", code, errb.String())
+	}
+	const marker = "spilled: read the whole file "
+	i := strings.Index(out.String(), marker)
+	if i < 0 {
+		t.Fatalf("no spilled entry in:\n%s", out.String())
+	}
+	printed = strings.SplitN(out.String()[i+len(marker):], "\n", 2)[0]
+	return root, printed
+}
+
+// The whole feature end to end: the exact path `pawl run` prints for a
+// spilled entry is the one the hook grants, even through a symlinked
+// state directory.
+func TestHookPreRead_GrantsThePathPawlRunPrinted(t *testing.T) {
+	root, printed := startSpillRun(t, true)
+	if !strings.Contains(printed, "state-link") {
+		t.Fatalf("printed path %q should go through the symlinked state dir", printed)
+	}
+	code, out, errs := hookCall(t, "pre", readHookPayload(root, "s1", printed))
+	if !preGrant(t, code, out, errs) {
+		t.Fatalf("Read of the printed path %s: want an allow decision, got %q", printed, out)
+	}
+}
+
+// A run started with enforcement off gets no grant: the hooks do nothing on
+// its behalf, so its spilled files go through the normal permission check.
+func TestHookPreRead_NoGrantForEnforcementOffRun(t *testing.T) {
+	root, printed := startSpillRun(t, false)
+	code, out, errs := hookCall(t, "pre", readHookPayload(root, "s1", printed))
+	if preGrant(t, code, out, errs) || out != "" {
+		t.Fatalf("enforcement-off run's file got a decision: %q", out)
 	}
 }
