@@ -25,20 +25,20 @@ func TestFormatDispatchParallel_ForeachItems(t *testing.T) {
   attempt: 1 of 1
   description:
     do a
-  context: (none)
   return: a JSON object with exactly these keys (key order does not matter)
     r: string
   subagent_args: (none)
+  context: (none)
   submit with: pawl submit --run b758 --step one --item 0 --json '<the object above>'
   END DISPATCH b758 one[0]
   DISPATCH b758 one[2]
   attempt: 1 of 1
   description:
     do c
-  context: (none)
   return: a JSON object with exactly these keys (key order does not matter)
     r: string
   subagent_args: (none)
+  context: (none)
   submit with: pawl submit --run b758 --step one --item 2 --json '<the object above>'
   END DISPATCH b758 one[2]
 END DISPATCH_PARALLEL b758 fan

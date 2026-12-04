@@ -263,21 +263,24 @@ to the Bash call — so a session may `cd` into another working copy and still s
 and fall back to the working-copy one otherwise.
 
 **The Claude Code plugin wires the hooks automatically.** Once installed (see the README's
-Install section), the plugin's `hooks/hooks.json` binds `PreToolUse` (matcher `Bash`), `Stop` and
+Install section), the plugin's `hooks/hooks.json` binds `PreToolUse` (matchers `Bash` and `Read`), `Stop` and
 `SubagentStop` to `${CLAUDE_PLUGIN_ROOT}/bin/pawl-hook pre|stop|subagent-stop` — a fast-path wrapper that
-hands the payload to `pawl hook pre|stop|subagent-stop` once anything is actually live, or (for `pre`/`stop`
-only) once the payload itself mentions `pawl` (so a fresh heartbeat is written even before any run is
-live). Nothing further to configure; restart the
+hands the payload to `pawl hook pre|stop|subagent-stop` once anything is actually live, or (for a Bash
+`pre` and for `stop` only) once the payload itself mentions `pawl` (so a fresh heartbeat is written even
+before any run is live). Nothing further to configure; restart the
 session after installing so the hooks bind.
 
-**Without the plugin**, add the same three hooks to your own `settings.json` directly — there is no
+**Without the plugin**, add the same hooks to your own `settings.json` directly — there is no
 `pawl-hook` on your `PATH` to fast-path through, so these call `pawl hook pre`/`pawl hook stop`/
 `pawl hook subagent-stop` straight:
 
 ```json
 {
   "hooks": {
-    "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "pawl hook pre" }] }],
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "pawl hook pre" }] },
+      { "matcher": "Read", "hooks": [{ "type": "command", "command": "pawl hook pre" }] }
+    ],
     "Stop": [{ "hooks": [{ "type": "command", "command": "pawl hook stop" }] }],
     "SubagentStop": [{ "hooks": [{ "type": "command", "command": "pawl hook subagent-stop" }] }]
   }
@@ -292,7 +295,10 @@ maps every non-zero exit to exit 1, which Claude Code treats as a non-blocking e
 ```json
 {
   "hooks": {
-    "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "sh -c 'pawl hook pre; s=$?; [ $s -eq 0 ] || exit 1'" }] }],
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "sh -c 'pawl hook pre; s=$?; [ $s -eq 0 ] || exit 1'" }] },
+      { "matcher": "Read", "hooks": [{ "type": "command", "command": "sh -c 'pawl hook pre; s=$?; [ $s -eq 0 ] || exit 1'" }] }
+    ],
     "Stop": [{ "hooks": [{ "type": "command", "command": "sh -c 'pawl hook stop; s=$?; [ $s -eq 0 ] || exit 1'" }] }],
     "SubagentStop": [{ "hooks": [{ "type": "command", "command": "sh -c 'pawl hook subagent-stop; s=$?; [ $s -eq 0 ] || exit 1'" }] }]
   }
@@ -300,8 +306,23 @@ maps every non-zero exit to exit 1, which Claude Code treats as a non-blocking e
 ```
 
 The payload on stdin still reaches `pawl`, and on exit 0 its stdout, including a JSON deny/block
-decision, passes through unchanged. A real `pawl hook` never exits 2 itself: it allows with exit 0
-and no output, and denies or blocks with exit 0 and a JSON decision on stdout.
+decision, passes through unchanged. A real `pawl hook` never exits 2 itself: it gives no decision
+with exit 0 and no output, and grants, denies or blocks with exit 0 and a JSON decision on stdout.
+
+**The `Read` entry: spilled context.** A `DISPATCH` context entry too large to print (over 8 KiB, or
+past 16 KiB of context in one block) is written to `<run dir>/context/` under `~/.claude/pawl/runs`,
+and the block gives its path for the subagent to read. That directory is outside your working copy,
+so in Claude Code's default permission mode the subagent's Read would ask for permission (or, in a
+headless `claude -p`, be refused). On a `Read`, `pawl hook pre` returns `permissionDecision: "allow"`
+only for a regular file directly inside `context/` of a run that is live and enforced for this
+working copy or driven by this session, and gives every other Read no decision; it never denies a
+Read. Your own `deny` permission rules still win over that allow. Runs started with enforcement off
+get no automatic grant; add the rule below if you use them. Instead of the `Read` entry you can
+allow the directory yourself:
+
+```json
+{ "permissions": { "allow": ["Read(~/.claude/pawl/runs/**)"] } }
+```
 
 Without the `SubagentStop` entry the `Stop` hook still works, but you keep a race: a background subagent
 that finishes just before the turn ends is already gone from the Stop payload's `background_tasks` while

@@ -66,12 +66,12 @@ DISPATCH RUNID greet
 attempt: 1 of 2
 description:
   Greet Ada nicely.
-context:
-  [1] notes.txt (37 bytes)
-    Ada worked on the Analytical Engine.
 return: a JSON object with exactly these keys (key order does not matter)
   greeting: string
 subagent_args: {"model":"sonnet","tools":["Read"]}
+context:
+  [1] notes.txt (37 bytes)
+    Ada worked on the Analytical Engine.
 submit with: pawl submit --run RUNID --step greet --json '<the object above>'
 END DISPATCH RUNID greet
 `, root)
@@ -143,12 +143,12 @@ DISPATCH RUNID greet
 attempt: 1 of 2
 description:
   Greet Ada nicely.
-context:
-  [1] notes.txt (37 bytes)
-    Ada worked on the Analytical Engine.
 return: a JSON object with exactly these keys (key order does not matter)
   greeting: string
 subagent_args: {"model":"sonnet","tools":["Read"]}
+context:
+  [1] notes.txt (37 bytes)
+    Ada worked on the Analytical Engine.
 submit with: pawl submit --run RUNID --step greet --json '<the object above>'
 END DISPATCH RUNID greet
 `, root)
@@ -240,14 +240,14 @@ func TestRun_SubmitFailureThenSuccess(t *testing.T) {
 attempt: 2 of 2
 description:
   Greet Ada nicely.
-context:
-  [1] notes.txt (2 bytes)
-    x
 return: a JSON object with exactly these keys (key order does not matter)
   greeting: string
 subagent_args: {"model":"sonnet","tools":["Read"]}
 previous attempt failed (attempt 1 of this step, postcondition output):
   all_set: key "greeting" is not set
+context:
+  [1] notes.txt (2 bytes)
+    x
 submit with: pawl submit --run %[1]s --step greet --json '<the object above>'
 END DISPATCH %[1]s greet
 `, runID)
@@ -1872,20 +1872,20 @@ func TestFormatDispatchParallel_TwoAgenticBranches(t *testing.T) {
   attempt: 1 of 1
   description:
     do b1
-  context: (none)
   return: a JSON object with exactly these keys (key order does not matter)
     r1: string
   subagent_args: (none)
+  context: (none)
   submit with: pawl submit --run b758 --step b1 --json '<the object above>'
   END DISPATCH b758 b1
   DISPATCH b758 b2
   attempt: 1 of 2
   description:
     do b2
-  context: (none)
   return: a JSON object with exactly these keys (key order does not matter)
     r2: string
   subagent_args: (none)
+  context: (none)
   submit with: pawl submit --run b758 --step b2 --json '<the object above>'
   END DISPATCH b758 b2
 END DISPATCH_PARALLEL b758 p
