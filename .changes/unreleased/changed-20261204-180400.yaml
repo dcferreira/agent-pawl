@@ -1,0 +1,3 @@
+kind: changed
+body: A `DISPATCH` block no longer prints a large context entry inline. An entry over 8 KiB, or one past 16 KiB of context in the same block, is written to a file in the run directory, and the block names its path and size so the subagent reads it itself. Context is now printed last in each block, after the task and the return shape. The plugin's hook lets a dispatched subagent read those files without a permission prompt.
+time: 2026-12-04T18:04:00.287412+01:00

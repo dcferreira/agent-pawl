@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"time"
 
@@ -73,6 +74,9 @@ func cmdHook(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int
 	if err != nil {
 		return failOpen(err.Error())
 	}
+	if p.ToolName == "Read" {
+		p.ReadTarget = resolveReadTarget(p.FilePath)
+	}
 	root, err := journal.ResolveRoot(p.Cwd)
 	if err != nil {
 		return failOpen(err.Error())
@@ -140,6 +144,12 @@ func cmdHook(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int
 		d, markers = stopDecision(runs, p, stderr)
 	}
 	hookLog(stderr, event, data, p, runs, markers, false, d)
+	if d.Grant {
+		if err := writeHookGrant(stdout, d.Reason); err != nil {
+			return failOpen(err.Error())
+		}
+		return hookExitOK
+	}
 	if d.Allow {
 		return hookExitOK
 	}
@@ -172,6 +182,57 @@ func stopDecision(runs []hook.LiveRun, p hook.Payload, stderr io.Writer) (hook.D
 	}
 	_ = journal.PruneSubagentStops(now, hook.SubagentStopCreditTTL)
 	return d, markers
+}
+
+// writeHookGrant writes Claude Code's PreToolUse allow decision, which
+// skips the permission prompt for this one call. A user's own deny rule
+// still wins over it.
+func writeHookGrant(w io.Writer, reason string) error {
+	data, err := json.Marshal(map[string]any{"hookSpecificOutput": map[string]string{
+		"hookEventName":            "PreToolUse",
+		"permissionDecision":       "allow",
+		"permissionDecisionReason": reason,
+	}})
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(w, "%s\n", data)
+	return err
+}
+
+// resolveReadTarget returns the absolute, cleaned, symlink-resolved path of
+// a Read's file_path when it names an existing regular file, and "" for
+// anything else (relative, missing, a directory, a device, an error), which
+// hook.DecidePre then gives no decision.
+func resolveReadTarget(path string) string {
+	if path == "" || !filepath.IsAbs(path) {
+		return ""
+	}
+	resolved, err := filepath.EvalSymlinks(filepath.Clean(path))
+	if err != nil {
+		return ""
+	}
+	fi, err := os.Stat(resolved)
+	if err != nil || !fi.Mode().IsRegular() {
+		return ""
+	}
+	return resolved
+}
+
+// spillDirOf returns runDir's spilled-context directory, symlink-resolved,
+// or "" when it is missing or is not a real directory: a context/ that is
+// itself a symlink could point anywhere, so it earns no grant.
+func spillDirOf(runDir string) string {
+	dir := filepath.Join(runDir, spillDirName)
+	fi, err := os.Lstat(dir)
+	if err != nil || !fi.IsDir() {
+		return ""
+	}
+	resolvedRun, err := filepath.EvalSymlinks(runDir)
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(resolvedRun, spillDirName)
 }
 
 // writeHookDecision writes Claude Code's JSON decision for a deny (pre) or
@@ -273,6 +334,7 @@ func buildLiveRuns(live []journal.RunRef) []hook.LiveRun {
 		if d, ok, err := journal.ReadDriver(ref.Dir); err == nil && ok {
 			lr.DriverSession = d.SessionID
 		}
+		lr.ContextDir = spillDirOf(ref.Dir)
 		out = append(out, lr)
 	}
 	return out

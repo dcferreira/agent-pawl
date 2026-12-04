@@ -1,7 +1,8 @@
 #!/bin/sh
 # Claude Code hook entry point shipped by the agent-pawl plugin
-# (hooks/hooks.json): PreToolUse(Bash) -> `pawl-hook pre`, Stop -> `pawl-hook stop`,
-# SubagentStop -> `pawl-hook subagent-stop`.
+# (hooks/hooks.json): PreToolUse(Bash, Read) -> `pawl-hook pre`, Stop -> `pawl-hook stop`,
+# SubagentStop -> `pawl-hook subagent-stop`. A Read is bound only so pawl can
+# grant a dispatched subagent's Read of a live run's spilled context file.
 #
 # Fast path: with no live run and no mention of pawl in the payload there is
 # nothing to enforce and no heartbeat to write, so exit 0 without starting the
@@ -51,6 +52,12 @@ done
 
 if [ "$live" = no ]; then
   if [ "$1" = subagent-stop ]; then exit 0; fi
+  # The mention escape exists to write the heartbeat for a Bash `pawl`
+  # call. A Read has nothing to grant with no live run, and the file it
+  # reads often has "pawl" in its path.
+  case "$payload" in
+    *'"tool_name":"Read"'*|*'"tool_name": "Read"'*) exit 0 ;;
+  esac
   # Case-insensitive: pawl may be called through a variable such as
   # "$PAWL" run ..., which has no lowercase "pawl" in the payload.
   case "$payload" in

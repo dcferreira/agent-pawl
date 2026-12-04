@@ -39,6 +39,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/dcferreira/agent-pawl/internal/journal"
 )
 
 // docCmd is one step of a scenario.
@@ -194,6 +196,28 @@ terminal:
   done: {status: ok, message: "Reviewer chosen."}
   blocked: {status: blocked, message: "Nobody answered."}
 `
+
+const spillWorkflow = `workflow: review-diff
+start: review
+state:
+  findings: {type: string, default: ""}
+steps:
+  - id: review
+    kind: agentic
+    description: "Review the change in pr.diff against rubric.md and list each problem you find."
+    context: ["pr.diff", "rubric.md"]
+    subagent_args: {tools: [Read], model: sonnet}
+    writes:
+      findings: {type: string}
+    postcondition: {all_set: [findings]}
+    next: done
+terminal:
+  done: {status: ok, message: "Reviewed."}
+`
+
+// spillDiff is a context file over the 8 KiB per-entry limit, so the
+// running/spill capture shows a spilled entry next to an inline one.
+var spillDiff = strings.Repeat("+\tif err != nil {\n+\t\treturn err\n+\t}\n", 600)
 
 const waitWorkflow = `workflow: ci
 start: wait_for_ci
@@ -406,6 +430,15 @@ var docScenarios = map[string]docScenario{
 		enforced: true,
 		cmds:     []docCmd{pawlCmd("run", "review")},
 	},
+	"running/spill": {
+		files: map[string]string{
+			".claude/workflows/review-diff.yaml": spillWorkflow,
+			".claude/workflows/pr.diff":          spillDiff,
+			".claude/workflows/rubric.md":        "Flag correctness bugs only. Cite file and line.\n",
+		},
+		enforced: true,
+		cmds:     []docCmd{pawlCmd("run", "review-diff")},
+	},
 	"running/wait": {
 		files:    map[string]string{".claude/workflows/ci.yaml": waitWorkflow},
 		enforced: true,
@@ -431,7 +464,7 @@ var docScenarios = map[string]docScenario{
 
 // runIDContext matches the places pawl prints a run id; the id itself is
 // spliced in at %s.
-const runIDContext = `(\b(?:DISPATCH|DISPATCH_PARALLEL|WAIT|ASK|TERMINAL|run|run:|--run) "?|"run_id":")%s\b`
+const runIDContext = `(\b(?:DISPATCH|DISPATCH_PARALLEL|WAIT|ASK|TERMINAL|run|run:|--run) "?|"run_id":"|/pawl/runs/[^/\s]+/[^/\s]+/)%s\b`
 
 // normalize is the ONLY place a transcript is rewritten before it is compared
 // with (or written into) a doc. The rules, in order:
@@ -442,17 +475,23 @@ const runIDContext = `(\b(?:DISPATCH|DISPATCH_PARALLEL|WAIT|ASK|TERMINAL|run|run
 //     order of first appearance in the transcript. An id is only rewritten
 //     where pawl prints one: after DISPATCH, DISPATCH_PARALLEL, WAIT, ASK,
 //     TERMINAL, "run", "run:" or "--run" (each followed by one space and an
-//     optional double quote), or as
-//     the "run_id" JSON value.
+//     optional double quote), as the "run_id" JSON value, or as the run's
+//     own segment of a run-directory path (after rule 5).
 //  3. Elapsed times printed by `go test` ("0.002s", "(0.00s)") become 0.00s,
 //     and `pawl poll`'s "(2s parked)" becomes "(0s parked)".
 //  4. The pid in a "locked by pid N" refusal (the harness holds the lock with
 //     a throwaway `sleep` process) becomes 48122.
+//  5. The project's state directory (PAWL_STATE_DIR plus the project's slug,
+//     as in a spilled context entry's path) becomes the default state
+//     directory and the slug /home/you/project would have. Applied before
+//     rule 1.
 //
 // There is no version rule: the test binary is a source build, which prints
 // "pawl dev" every time. There are no timestamps in any captured output.
 // Nothing else is touched.
-func normalize(text, project, home string, runIDs []string) string {
+func normalize(text, project, home, stateDir string, runIDs []string) string {
+	text = strings.ReplaceAll(text, filepath.Join(stateDir, journal.Slug(project)),
+		filepath.Join("/home/you/.claude/pawl/runs", journal.Slug("/home/you/project")))
 	text = strings.ReplaceAll(text, project, "/home/you/project")
 	text = strings.ReplaceAll(text, home, "/home/you")
 	fixed := []string{"7f3a", "4b17", "6d02", "9c8c", "a98d"}
@@ -688,7 +727,7 @@ func runDocScenario(t *testing.T, s docScenario) string {
 	for id := range runIDs {
 		ids = append(ids, id)
 	}
-	return strings.TrimRight(normalize(transcript.String(), project, home, ids), "\n")
+	return strings.TrimRight(normalize(transcript.String(), project, home, stateDir, ids), "\n")
 }
 
 func shellJoin(args []string) string {

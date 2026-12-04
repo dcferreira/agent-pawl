@@ -91,11 +91,15 @@ What that covers today ([cli.md](cli.md) has the details):
 ### 4. Hook entry points, for use without the plugin
 
 `pawl hook pre`, `pawl hook stop` and `pawl hook subagent-stop`, bound to the Claude Code events
-`PreToolUse` (matcher `Bash`), `Stop` and `SubagentStop`. See
+`PreToolUse` (matchers `Bash` and `Read`), `Stop` and `SubagentStop`. See
 [install.md](install.md#hooks) and `hooks/hooks.json`.
 
-- Allow is exit 0 with no output. A deny or block is exit 0 with Claude Code's JSON decision on
-  stdout. `pawl hook` never exits 2.
+- No decision is exit 0 with no output. A deny or block is exit 0 with Claude Code's JSON decision
+  on stdout. `pawl hook` never exits 2.
+- The one grant: a `Read` of a live, enforced run's spilled context file (under the run
+  directory's `context/`) is exit 0 with `permissionDecision: "allow"` on stdout. Any other Read
+  gets no decision; a Read is never denied. Without the `Read` binding the same Read only asks for
+  permission.
 - Standing rule: requiring a new hook event in 1.x counts as a break. Any new hook subcommand must
   degrade safely when it is not wired, or when the binary is older. The precedent: without
   `SubagentStop`, `Stop` still works and one race remains.

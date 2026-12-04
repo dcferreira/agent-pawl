@@ -14,7 +14,10 @@ the five kinds compare.
   as a command — a plain quoted string is always a file path, even one starting with `!`. `${key}`
   inside `!cmd` resolves first. A `!cmd` that exits non-zero or times out still supplies its stdout,
   followed by an engine line `(context command exited N)` / `(context command timed out)`. Keep it
-  small.
+  small: an entry over 8 KiB, or one past 16 KiB of context in the same `DISPATCH` block, is not
+  printed but written to a file under the run directory, and the block names that file's path and
+  size so the subagent reads it with its own Read tool. A step whose `subagent_args` `tools:` leave
+  out `Read` gets such an entry pasted in by the session instead.
 - **`subagent_args:`** — extra arguments passed through verbatim for the subagent launch; the engine
   does not interpret or enforce any of it. In Claude Code these are typically `model`, `tools`,
   `effort:`; other harnesses use whatever they need. The one subagent rule the `PreToolUse` hook
@@ -50,8 +53,8 @@ the five kinds compare.
     next: push_and_create
 ```
 
-The engine prints a `DISPATCH` block: rendered `description`, gathered `context`, the `writes:`
-schema, `subagent_args:` (printed as given). The session composes the subagent prompt, passes
+The engine prints a `DISPATCH` block: rendered `description`, the `writes:` schema,
+`subagent_args:` (printed as given), and the gathered `context` last. The session composes the subagent prompt, passes
 `subagent_args:` to the subagent as given (a field the harness's Agent tool can't enforce, such as
 `tools:`, is stated in the subagent's prompt instead; it is advisory, `pawl` doesn't enforce it), and submits the result via
 `pawl submit`.

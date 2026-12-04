@@ -15,13 +15,16 @@ import (
 // `background_tasks`/`session_crons` arrays (in-flight tasks and scheduled
 // wakeups respectively) — both are 0 when the arrays are absent or empty.
 type Payload struct {
-	SessionID       string
-	Cwd             string
-	HookEventName   string
-	ToolName        string
-	Command         string // tool_input.command; "" for non-Bash or Stop
-	FilePath        string // tool_input.file_path; not parsed yet
-	ReadTarget      string // set by the caller; not used yet
+	SessionID     string
+	Cwd           string
+	HookEventName string
+	ToolName      string
+	Command       string // tool_input.command; "" for non-Bash or Stop
+	FilePath      string // tool_input.file_path (Read); "" otherwise
+	// ReadTarget is FilePath resolved by the caller (cleaned, symlinks
+	// followed, a regular file only), or "" when it is not one. ParsePayload
+	// never sets it: resolving a path touches the filesystem.
+	ReadTarget      string
 	AgentID         string // "" for the main session
 	StopHookActive  bool
 	BackgroundTasks int
@@ -38,7 +41,8 @@ type rawPayload struct {
 	HookEventName string `json:"hook_event_name"`
 	ToolName      string `json:"tool_name"`
 	ToolInput     struct {
-		Command string `json:"command"`
+		Command  string `json:"command"`
+		FilePath string `json:"file_path"`
 	} `json:"tool_input"`
 	AgentID         string            `json:"agent_id"`
 	StopHookActive  bool              `json:"stop_hook_active"`
@@ -58,6 +62,7 @@ func ParsePayload(data []byte) (Payload, error) {
 		HookEventName:   r.HookEventName,
 		ToolName:        r.ToolName,
 		Command:         r.ToolInput.Command,
+		FilePath:        r.ToolInput.FilePath,
 		AgentID:         r.AgentID,
 		StopHookActive:  r.StopHookActive,
 		BackgroundTasks: len(r.BackgroundTasks),

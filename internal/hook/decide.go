@@ -2,6 +2,7 @@ package hook
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -23,7 +24,10 @@ type LiveRun struct {
 	Guards            []Guard // empty when the workflow has no guards
 	GuardsErr         error   // non-nil → fail closed for this run
 	DriverSession     string  // "" when no driver.json
-	ContextDir        string  // not used yet
+	// ContextDir is the run directory's context/ (where spilled DISPATCH
+	// context lives), symlink-resolved by the caller; "" when it does not
+	// exist or is not a real directory.
+	ContextDir string
 	// Opaque marks a run whose journal this build cannot read (written by a
 	// newer pawl, or corrupt); OpaqueStatus is journal.RunRef.StatusText()
 	// for it ("newer-format" or "unreadable"). Its cursor, guards and
@@ -57,8 +61,11 @@ func CompileGuards(decls []spec.GuardDecl) ([]Guard, error) {
 
 // Decision is a hook verdict; Reason is set whenever Allow is false.
 type Decision struct {
-	Allow  bool
-	Grant  bool // not used yet
+	Allow bool
+	// Grant asks Claude Code to allow the call without a permission
+	// prompt. Only a Read of a live run's spilled context file earns it;
+	// it is the only permission pawl's hook ever grants.
+	Grant  bool
 	Reason string
 	// GuardID is the id of the guard that denied, when a guard did ("" for an
 	// allow and for every other deny). It exists for the opt-in payload
@@ -91,9 +98,13 @@ var allow = Decision{Allow: true}
 // `pawl run` key=value — must not deny the driver's own `pawl submit` and
 // strand the run at its agentic cursor.
 func DecidePre(runs []LiveRun, p Payload) Decision {
-	// Every rule here classifies a Bash command; a non-Bash tool call has
-	// none (hooks.json matches only Bash, but a payload is not trusted to
-	// have come through that matcher), so it is never denied — not even by
+	if p.ToolName == "Read" {
+		return decideRead(runs, p)
+	}
+	// Every rule below classifies a Bash command; any other tool call has
+	// none (hooks.json matches Bash and Read, and Read is decided above, but
+	// a payload is not trusted to have come through a matcher), so it is
+	// never denied — not even by
 	// the fail-closed rule for a run with broken guards.
 	if len(runs) == 0 || p.ToolName != "Bash" {
 		return allow
@@ -261,4 +272,29 @@ func DecideStop(runs []LiveRun, p Payload, markers []StopMarker, now time.Time) 
 			r.RunID, r.WorkflowID, r.CursorStep, r.RunID)}
 	}
 	return allowed
+}
+
+// decideRead grants a Read of a file pawl itself wrote for a live run: a
+// spilled context entry (#89), which lives outside the working copy, so a
+// dispatched subagent would otherwise hit a permission prompt (or, headless,
+// a refusal). The grant needs p.ReadTarget, the caller-resolved regular file,
+// to sit directly inside a non-opaque run's ContextDir. Anything else gets
+// no decision; a Read is never denied, not even by the fail-closed rule for
+// a run with broken guards, since that rule classifies Bash commands.
+func decideRead(runs []LiveRun, p Payload) Decision {
+	target := p.ReadTarget
+	if target == "" || !filepath.IsAbs(target) {
+		return allow
+	}
+	dir := filepath.Dir(filepath.Clean(target))
+	for _, r := range runs {
+		if r.Opaque || r.ContextDir == "" || !filepath.IsAbs(r.ContextDir) {
+			continue
+		}
+		if dir == filepath.Clean(r.ContextDir) {
+			return Decision{Allow: true, Grant: true,
+				Reason: fmt.Sprintf("pawl: context file of live run %s (%s)", r.RunID, r.WorkflowID)}
+		}
+	}
+	return allow
 }
