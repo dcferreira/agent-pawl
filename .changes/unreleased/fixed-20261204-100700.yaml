@@ -1,0 +1,3 @@
+kind: fixed
+body: The manage-mr example's AI review takes its base branch from the merge request's target branch instead of `origin/HEAD`.
+time: 2026-12-04T10:07:00.770668+01:00

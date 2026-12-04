@@ -70,6 +70,31 @@ branched on downstream.
 
 See `design/format-spec.md` for the field reference these steps use.
 
+## Pitfalls when writing the scripts
+
+Reported from implementing this workflow against a real GitLab project. The
+scripts here are placeholders, so these are guidance for whoever writes them.
+
+- **`push-create.sh`: keep git off stdout.** `git push -u` prints its
+  "branch ... set up to track" line on stdout, ahead of the JSON the script
+  emits, so the step's output no longer parses as JSON. Send git's output to
+  stderr (`git push -u ... >&2`) and print only the JSON on stdout.
+- **`check-draft-invariant.sh`: ignore bot reviewers.** A bot (an AI review
+  bot added as a reviewer, say) is not an assigned human reviewer. Filter by
+  user type or an explicit bot list, or `draft-until-assigned` fires or passes
+  wrongly.
+- **Commit messages: decode JSON strings.** A multi-line message taken from a
+  JSON-encoded string without decoding is committed with literal escape text
+  (such as `\u000a`) instead of newlines. Decode it with `jq -r`, or write the
+  message to a file and use `git commit -F`.
+- **`preflight.sh`: `glab mr list` rejects `--state`.** Use `--merged`,
+  `--closed` or `--all` (open MRs are the default), or
+  `glab mr view --output json` for a known iid.
+- **`refresh.sh`: green CI is not a review.** CI can pass before the AI
+  reviewer has looked at the head commit. Emit `CLEAN` only once the reviewer
+  bot has also posted its review or status for the current head sha;
+  otherwise the MR is declared clean before any review exists.
+
 ## External dependencies (not shipped)
 
 - Every script under `scripts/` is a placeholder that exits 1; the real logic is not shipped.
