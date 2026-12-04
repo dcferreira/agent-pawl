@@ -20,6 +20,8 @@ type Payload struct {
 	HookEventName   string
 	ToolName        string
 	Command         string // tool_input.command; "" for non-Bash or Stop
+	FilePath        string // tool_input.file_path; not parsed yet
+	ReadTarget      string // set by the caller; not used yet
 	AgentID         string // "" for the main session
 	StopHookActive  bool
 	BackgroundTasks int

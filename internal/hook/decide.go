@@ -23,6 +23,7 @@ type LiveRun struct {
 	Guards            []Guard // empty when the workflow has no guards
 	GuardsErr         error   // non-nil → fail closed for this run
 	DriverSession     string  // "" when no driver.json
+	ContextDir        string  // not used yet
 	// Opaque marks a run whose journal this build cannot read (written by a
 	// newer pawl, or corrupt); OpaqueStatus is journal.RunRef.StatusText()
 	// for it ("newer-format" or "unreadable"). Its cursor, guards and
@@ -57,6 +58,7 @@ func CompileGuards(decls []spec.GuardDecl) ([]Guard, error) {
 // Decision is a hook verdict; Reason is set whenever Allow is false.
 type Decision struct {
 	Allow  bool
+	Grant  bool // not used yet
 	Reason string
 	// GuardID is the id of the guard that denied, when a guard did ("" for an
 	// allow and for every other deny). It exists for the opt-in payload
