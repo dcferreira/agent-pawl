@@ -186,9 +186,10 @@ steps:
   - id: ai_review                     # agentic, cold, read-only judgement only
     kind: agentic
     description: |
-      Adversarially review this MR's diff against the base branch. You are cold (you did not
-      write this change) and read-only (analysis only, never edit files). If the codex CLI is
-      installed and a real git tree is reachable, run `codex review --base <base>` and capture
+      Adversarially review this MR's diff against its target branch, ${target_branch}. You are
+      cold (you did not write this change) and read-only (analysis only, never edit files). If
+      the codex CLI is installed and a real git tree is reachable, run
+      `codex review --base ${target_branch}` and capture
       its structured findings — but form your own independent view of the diff first, before
       reading codex's output. Merge both lists, deduplicating on same file+line+category
       regardless of wording; category must come from this fixed taxonomy, never free text,
@@ -196,7 +197,6 @@ steps:
       security | standards-violation | type-annotation. Check the MR's pipeline status via
       `glab mr view <iid> --output json | jq '.head_pipeline.status'`; treat only "failed" as
       failing.
-    context: [!cmd "git symbolic-ref --short refs/remotes/origin/HEAD"]
     subagent_args: {tools: ["Bash(codex review:*)", "Bash(git worktree:*)", "Bash(command git:*)", "Bash(glab mr view:*)", Read], model: opus}
     writes:
       findings: {type: json}
