@@ -146,6 +146,32 @@ jobs:
       - name: Test plugin launcher
         run: make test-launcher
 
+  # Regression gate for macOS, where contributors also develop: its TMPDIR
+  # sits behind a symlink (/var -> /private/var) and its sed is BSD sed, both
+  # of which have broken the suite before while Linux stayed green. Plain
+  # `go test ./...` only: the race run stays on Linux, where it is cheaper.
+  test-macos:
+    name: Test (macOS)
+    runs-on: macos-latest
+    # Same reasoning as the Linux test job: git ships on macOS runners too.
+    env:
+      PAWL_REQUIRE_VCS_TOOLS: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # As in the Linux job: the green-tests example's run-tests.sh needs jq,
+      # installed explicitly so an image without it fails here, not mid-suite.
+      - name: Install jq
+        run: brew install jq
+
+      - name: Test
+        run: make test
+
   # Proves a change to the release machinery before a release depends on it:
   # runs release.yml's goreleaser-action (same major, distribution and version)
   # against .goreleaser.yaml with --snapshot, which builds every archive and
