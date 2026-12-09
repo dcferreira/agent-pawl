@@ -24,6 +24,11 @@ type ContextItem struct {
 	// stdout, so a failed command's partial output is still shown and its
 	// byte count stays honest.
 	Status string
+	// Spilled is the path of a file holding exactly Value, set by the
+	// caller (internal/cli's spillContext) when the entry is too large to
+	// print in a DISPATCH block (#89); "" means print Value inline. The
+	// engine never sets it.
+	Spilled string
 }
 
 // Instruction is what the engine hands back to its caller: exactly one of

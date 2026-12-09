@@ -103,12 +103,12 @@ description:
   FAIL
   FAIL	fixture	0.00s
   FAIL
-context:
-  [1] git diff (0 bytes)
-    (empty)
 return: a JSON object with exactly these keys (key order does not matter)
   fix_summary: string
 subagent_args: {"model":"sonnet","tools":["Read","Edit","Bash"]}
+context:
+  [1] git diff (0 bytes)
+    (empty)
 submit with: pawl submit --run 7f3a --step fix_tests --json '<the object above>'
 END DISPATCH 7f3a fix_tests
 ```

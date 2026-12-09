@@ -306,6 +306,7 @@ func formatKeySet(m map[string]any) string {
 // journal's own diagnostic text (finding I2) can be surfaced instead of just
 // the generic "<step>: <outcome>" reason.
 func formatInstruction(instr engine.Instruction, w *spec.Workflow, root, cwd string) string {
+	instr = spillInstruction(instr, w, root)
 	switch v := instr.(type) {
 	case engine.Dispatch:
 		maxAttempts := 1
@@ -345,9 +346,9 @@ func formatInstruction(instr engine.Instruction, w *spec.Workflow, root, cwd str
 }
 
 // formatDispatch renders the DISPATCH block (DESIGN.md §2, §3): description
-// (rendered), context (gathered), return (the writes: schema), subagent_args
-// (printed verbatim and uninterpreted), and — on attempt >= 2 — the previous
-// attempt's postcondition failure text. Interrupted carries its own section
+// (rendered), return (the writes: schema), subagent_args (printed verbatim
+// and uninterpreted), on attempt >= 2 the previous attempt's postcondition
+// failure text, and the gathered context last. Interrupted carries its own section
 // (DESIGN.md §4 step 7).
 //
 // Every value this function prints — including ones that look safe, like a
@@ -376,8 +377,8 @@ func formatDispatch(d engine.Dispatch, maxAttempts int) string {
 // writeDispatchBody writes the body shared by a standalone DISPATCH block
 // (formatDispatch) and each branch's nested DISPATCH block inside a
 // DISPATCH_PARALLEL block (formatDispatchParallel) — attempt, description,
-// context, return, subagent_args, and (on retry) the previous attempt's
-// postcondition failure — at indent, so the same rendering logic produces
+// return, subagent_args, (on retry) the previous attempt's postcondition
+// failure, and context last — at indent, so the same rendering logic produces
 // either a column-0 block or a one-level-deeper nested one. It deliberately
 // excludes the "submit with:" line and the opening DISPATCH/closing END
 // sentinel: those are written by the caller, since a branch's own "submit
@@ -387,19 +388,6 @@ func writeDispatchBody(w *blockWriter, indent int, d engine.Dispatch, maxAttempt
 	w.line(indent, "attempt:", fmt.Sprintf("%d of %d", d.Attempt, maxAttempts))
 
 	w.field(indent, "description", d.Description)
-
-	if len(d.Context) == 0 {
-		w.line(indent, "context:", "(none)")
-	} else {
-		w.line(indent, "context:")
-		for i, c := range d.Context {
-			w.line(indent+1, fmt.Sprintf("[%d]", i+1), c.Source, fmt.Sprintf("(%d bytes)", len(c.Value)))
-			w.body(indent+1, c.Value)
-			if c.Status != "" {
-				w.line(indent+1, "("+c.Status+")")
-			}
-		}
-	}
 
 	if len(d.WritesKeys) == 0 {
 		w.line(indent, "return:", "(none)")
@@ -417,6 +405,27 @@ func writeDispatchBody(w *blockWriter, indent int, d engine.Dispatch, maxAttempt
 	}
 	if d.Interrupted {
 		w.field(indent, "interrupted", "a previous attempt on this step did not finish (a crash, or a person intervened after a block); inspect current state before acting.")
+	}
+
+	// Context comes last (#89): whatever happens to the tail of a long
+	// block, the task and the return shape above it are already complete.
+	// An entry spillContext wrote to a file prints its path in place of its
+	// contents; the header keeps the true byte count either way.
+	if len(d.Context) == 0 {
+		w.line(indent, "context:", "(none)")
+	} else {
+		w.line(indent, "context:")
+		for i, c := range d.Context {
+			w.line(indent+1, fmt.Sprintf("[%d]", i+1), c.Source, fmt.Sprintf("(%d bytes)", len(c.Value)))
+			if c.Spilled != "" {
+				w.line(indent+2, "spilled: read the whole file", c.Spilled)
+			} else {
+				w.body(indent+1, c.Value)
+			}
+			if c.Status != "" {
+				w.line(indent+1, "("+c.Status+")")
+			}
+		}
 	}
 }
 

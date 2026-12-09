@@ -93,10 +93,12 @@ it by writing the design doc's version of reality into code comments or docs.
   symlink-resolved path is `<root>/libexec/<os>_<arch>/pawl` with `<root>/.claude-plugin/plugin.json`
   present) and says to run `claude plugin update agent-pawl@agent-pawl`.
 - `bin/pawl-hook` is the committed POSIX sh entry point `hooks/hooks.json` binds `PreToolUse`
-  (matcher `Bash`), `Stop` and `SubagentStop` to (`${CLAUDE_PLUGIN_ROOT}/bin/pawl-hook pre|stop|subagent-stop`): a cheap fast path
-  that exits 0 with no live run and no `pawl` mention in the payload (for `subagent-stop`, with no live run
-  alone), otherwise pipes stdin to the
-  sibling `bin/pawl` launcher's `hook pre|stop|subagent-stop`. A deny/block is exit 0 with Claude Code's JSON
+  (matchers `Bash` and `Read`), `Stop` and `SubagentStop` to (`${CLAUDE_PLUGIN_ROOT}/bin/pawl-hook pre|stop|subagent-stop`): a cheap fast path
+  that exits 0 with no live run and no `pawl` mention in the payload (for `subagent-stop` and for a
+  `Read` payload, with no live run alone), otherwise pipes stdin to the
+  sibling `bin/pawl` launcher's `hook pre|stop|subagent-stop`. The `Read` binding exists only so
+  `pawl hook pre` can grant (`permissionDecision: allow`) a Read of a live run's spilled `DISPATCH`
+  context file under `<run dir>/context/`; it never denies a Read. A deny/block is exit 0 with Claude Code's JSON
   decision on stdout, never exit 2: `pawl-hook` maps every non-zero binary exit to exit 1 (fail
   open), because a `pawl` binary older than the plugin exits 2 (usage) for the unknown `hook`
   subcommand, which Claude Code would read as "block". Non-plugin users wire `pawl hook pre`/`pawl hook

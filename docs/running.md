@@ -30,12 +30,12 @@ description:
   FAIL
   FAIL	fixture	0.00s
   FAIL
-context:
-  [1] git diff (0 bytes)
-    (empty)
 return: a JSON object with exactly these keys (key order does not matter)
   fix_summary: string
 subagent_args: {"model":"sonnet","tools":["Read","Edit","Bash"]}
+context:
+  [1] git diff (0 bytes)
+    (empty)
 submit with: pawl submit --run 7f3a --step fix_tests --json '<the object above>'
 END DISPATCH 7f3a fix_tests
 ```
@@ -77,10 +77,38 @@ At a step it can't run itself, the engine prints one block, closed by an `END` l
 id and step, and exits — the `/pawl` skill's handshake.
 
 `DISPATCH` ([agentic](steps/agentic.md)) is the block in the run above: `pawl` prints `attempt:`,
-`description:`, `context:` (each entry with its byte count — `git diff` is empty above because
-the example repository has no uncommitted changes; a `!cmd` that fails is flagged with its exit status), `return:` (the keys of `writes:`),
-`subagent_args:` as given, and the exact `pawl submit` line. The session composes the prompt, passes
-`subagent_args:` on (stating in the prompt any it can't enforce), and reports with `pawl submit --json '…'`.
+`description:`, `return:` (the keys of `writes:`), `subagent_args:` as given, then `context:` last
+(each entry with its byte count — `git diff` is empty above because the example repository has no
+uncommitted changes; a `!cmd` that fails is flagged with its exit status), and the exact `pawl
+submit` line. The session composes the prompt, passes `subagent_args:` on (stating in the prompt any
+it can't enforce), and reports with `pawl submit --json '…'`.
+
+A context entry too large to print is **spilled**: over 8 KiB, or past 16 KiB of context in one
+block, `pawl` writes its exact bytes to the run directory and prints the path in its place, so the
+block stays small enough for a session's Bash tool to show it whole. The session passes that path
+to the subagent, which reads the file itself:
+
+<!-- pawl-capture: running/spill -->
+```
+$ pawl run review-diff
+workflow: /home/you/project/.claude/workflows/review-diff.yaml (repo-local)
+hooks: PreToolUse ✔ (heartbeat)  Stop assumed (same hooks.json)
+soft: 0/1 steps (0.0%): (none)
+DISPATCH 7f3a review
+attempt: 1 of 1
+description:
+  Review the change in pr.diff against rubric.md and list each problem you find.
+return: a JSON object with exactly these keys (key order does not matter)
+  findings: string
+subagent_args: {"model":"sonnet","tools":["Read"]}
+context:
+  [1] pr.diff (21600 bytes)
+    spilled: read the whole file /home/you/.claude/pawl/runs/-home-you-project-55e8fbff/review-diff/7f3a/context/review.a1.1
+  [2] rubric.md (48 bytes)
+    Flag correctness bugs only. Cite file and line.
+submit with: pawl submit --run 7f3a --step review --json '<the object above>'
+END DISPATCH 7f3a review
+```
 
 `ASK` ([human](steps/human.md)) asks via `AskUserQuestion` — the listed options plus "Other"
 free-text — and the answer goes back through `pawl submit`:
@@ -188,14 +216,14 @@ description:
   FAIL
   FAIL	fixture	0.00s
   FAIL
-context:
-  [1] git diff (0 bytes)
-    (empty)
 return: a JSON object with exactly these keys (key order does not matter)
   fix_summary: string
 subagent_args: {"model":"sonnet","tools":["Read","Edit","Bash"]}
 interrupted:
   a previous attempt on this step did not finish (a crash, or a person intervened after a block); inspect current state before acting.
+context:
+  [1] git diff (0 bytes)
+    (empty)
 submit with: pawl submit --run 7f3a --step fix_tests --json '<the object above>'
 END DISPATCH 7f3a fix_tests
 ```

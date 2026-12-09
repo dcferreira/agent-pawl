@@ -157,6 +157,11 @@ func (p *project) run(t *testing.T, args ...string) (output string, exitCode int
 	} else if err != nil {
 		t.Fatalf("running pawl %v: %v", args, err)
 	}
+	// Every example these tests prove keeps its context inline (#89): a
+	// spill here means an example's context grew past the DISPATCH limits.
+	if strings.Contains(combined, "spilled: read the whole file") {
+		t.Errorf("pawl %v spilled a context entry of an example:\n%s", args, combined)
+	}
 	return combined, exitCode
 }
 

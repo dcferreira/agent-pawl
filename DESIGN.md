@@ -31,10 +31,11 @@ session reporting back. The whole protocol is the `/pawl` skill:
 ```
 Run `pawl run <name> [key=value …]`. It prints exactly one line telling you what to do next:
 
-  DISPATCH <run> <step>                 prints a block: `description` (rendered), `context`
-                                        (gathered), `return` (the writes: schema), `agent`
-                                        (printed as given), and — on retry — `previous attempt
-                                        failed: <text>`. Compose the subagent's prompt yourself
+  DISPATCH <run> <step>                 prints a block: `description` (rendered), `return`
+                                        (the writes: schema), `agent` (printed as given), on
+                                        retry `previous attempt failed: <text>`, and `context`
+                                        (gathered) last; an entry too large to print is a
+                                        path to a file holding it. Compose the subagent's prompt yourself
                                         from that block plus what you know from this session,
                                         call the Agent tool honouring the `subagent_args:` settings your
                                         harness understands, and submit exactly what it returns:
@@ -336,6 +337,7 @@ usage for the unknown subcommand, which would otherwise read as "block" to Claud
 
 ```
 PreToolUse (matcher: Bash) → bin/pawl-hook pre  → (maybe) pawl hook pre
+PreToolUse (matcher: Read) → bin/pawl-hook pre  → (maybe) pawl hook pre
 Stop                       → bin/pawl-hook stop → (maybe) pawl hook stop
 SubagentStop               → bin/pawl-hook subagent-stop → (maybe) pawl hook subagent-stop
 ```

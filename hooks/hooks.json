@@ -4,6 +4,10 @@
       {
         "matcher": "Bash",
         "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/pawl-hook\" pre" }]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/pawl-hook\" pre" }]
       }
     ],
     "Stop": [
