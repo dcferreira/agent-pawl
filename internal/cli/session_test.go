@@ -14,7 +14,7 @@ func twoWorkingCopies(t *testing.T) (a, b string) {
 	t.Helper()
 	a = setupWorkingCopy(t)
 	t.Setenv("PAWL_ENFORCEMENT", "")
-	b = t.TempDir()
+	b = resolvedTempDir(t)
 	writeWorkflow(t, b, "hookwf", hookWF)
 	t.Chdir(b)
 	return a, b
