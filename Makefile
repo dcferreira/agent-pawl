@@ -28,8 +28,11 @@ vet:
 	go vet ./...
 
 # Pinned here rather than assumed on PATH, so a fresh clone needs only Go.
+# The pin must read the export data of the Go toolchain in use: v0.8.1 could
+# not read go1.27.2+'s ("export data version 5 is greater than maximum
+# supported version 4"); v0.8.2 can. Bump it when a new Go release breaks it.
 staticcheck:
-	go run honnef.co/go/tools/cmd/staticcheck@v0.8.1 ./...
+	go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 
 # Unit-tests install.sh's pure logic (OS/arch detection, asset naming,
 # version handling, checksum parsing) by sourcing it — no network, no
