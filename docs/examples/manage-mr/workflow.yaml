@@ -242,7 +242,7 @@ steps:
     soft: true                         # this is the agent's own claim; it checks
                                         # shape, not that the fix is correct
     attempts: 3
-    max_visits: 20                     # total entries into this step across the whole run
+    max_visits: 21                     # one fix after ai_review, plus one per review round trip
     next: fix_issues_push
 
   - id: fix_issues_push
@@ -255,6 +255,7 @@ steps:
                                          # separate judgement handled upstream
                                          # by ai_review/wait_for_mr re-checking
     retry: {max_attempts: 3, backoff: 5s}
+    max_visits: 21                     # entered as often as fix_issues
     next: trigger_coderabbit
 
   # ── WAIT ─────────────────────────────────────────────────────────────
@@ -270,6 +271,8 @@ steps:
     every: 30s
     timeout: 6h                        # required on `wait` — an unbounded
                                         # wait is a stall risk
+    max_visits: 40                     # one per round trip (20), plus room for
+                                        # API_ERROR re-polls, each a new entry
     emits: pairs                       # poller's last line: `COMMENTS comment_count=3`
     writes: {comment_count: {type: integer}}
     outcomes:
@@ -292,6 +295,7 @@ steps:
     writes: [threads_raw]              # collect-mr-comments.sh already
                                         # prints JSON; emits: json (default).
     postcondition: "jq -e 'has(\"threads\")' <<<${threads_raw} >/dev/null"
+    max_visits: 20                     # at most once per round trip
     outcomes:
       has_threads: address_comments
       empty:       trigger_coderabbit  # nothing-to-do exit, straight back to WAIT
@@ -313,6 +317,7 @@ steps:
     postcondition: "jq -e 'type==\"array\"' <<<${draft_replies} >/dev/null"
     soft: true
     attempts: 2
+    max_visits: 20
     next: address_comments_push
 
   - id: address_comments_push
@@ -325,6 +330,7 @@ steps:
                                         # a separate judgement" reasoning as
                                         # fix_issues_push
     retry: {max_attempts: 3, backoff: 5s}
+    max_visits: 20
     next: address_comments_reply
 
   - id: address_comments_reply
@@ -336,6 +342,7 @@ steps:
     kind: deterministic
     run: scripts/post-replies.sh ${project_path} ${mr_iid} ${draft_replies}   # idempotent
                                         # posting; no independent re-check
+    max_visits: 20
     next: trigger_coderabbit
 
   # ── COLLECT_REVIEWERS / CHOOSE_REVIEWERS / ASSIGN_REVIEWER ──────────────

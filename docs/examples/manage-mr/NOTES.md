@@ -5,8 +5,8 @@
 ## Current format
 
 `manage-mr` now exercises: guards + invariants together; a `wait` step
-parsed with `emits: pairs`; a capped multi-step review cycle via
-`max_visits:` on `trigger_coderabbit` (20) plus the workflow-level
+parsed with `emits: pairs`; a multi-step review cycle capped at 20 round
+trips by `max_visits:` on `trigger_coderabbit`, plus the workflow-level
 `max_steps:` backstop (200); and a `human` step using `options_from:` +
 `multi: true` over a runtime reviewer list. Every agentic step's prompt is now an inline
 `description:` composed by the model at dispatch time, not a `prompts/*.md` file — there is no
@@ -33,35 +33,38 @@ approve/alternate/decline detour.
 
 ---
 
-`manage-mr` is the largest of the three example workflows and stresses scale
-and fidelity: a real GitLab merge-request lifecycle from a fresh branch to an
-assigned, un-drafted MR. It is the format's stress test for the primitives
-that only matter once a workflow has real branches, real loops and a real
-human in it.
+`manage-mr` is the largest example workflow and stresses scale and fidelity: a
+real GitLab merge-request lifecycle from a fresh branch to an assigned,
+un-drafted MR. It is the format's stress test for the primitives that only
+matter once a workflow has real branches, real loops and a real human in it.
 
-**Guards and invariants, used for their two different jobs.** `guards:`
-denies the canonical spelling of "un-draft or assign reviewers" everywhere
-except `assign_reviewer` — cheap, pre-hoc, and defeatable by indirection.
-`invariants:` re-observes reality after every tool call and catches the
-*consequence* even when a guard was bypassed. Neither primitive alone would
-be enough; the workflow keeps both.
+**Guards and invariants, used for their two different jobs.** The `guards:`
+deny the canonical spellings of "un-draft or assign reviewers" everywhere
+except `assign_reviewer` — cheap, pre-hoc, and defeatable by indirection. The
+`draft-until-assigned` invariant re-observes the MR after every step
+completion and every `pawl submit`, and catches the *consequence* even when a
+guard was bypassed. Neither primitive alone would be enough; the workflow keeps
+both. A second invariant, `never-on-trunk`, checks that the feature branch is
+not the target branch, `main` or `master`.
 
-**The gate / act / commit triad** (`fix_issues_gate` → `fix_issues` →
-`fix_issues_push`). A deterministic gate step filters findings down to the
-still-actionable subset using the engine's own crash-safe counter store
-(`pawl count`/`pawl reset`), an agentic step acts only on that filtered list,
-and a deterministic commit step records what actually shipped — including a
-`partial_committed` outcome that commits what worked and blocks only on
-what didn't, rather than failing the whole round.
+**A capped multi-step loop.** The CI-fix cycle (`fix_issues` →
+`fix_issues_push`) and the comment-address cycle (`address_comments_collect`
+through `address_comments_reply`) both re-enter through `trigger_coderabbit`,
+then wait in `wait_for_mr`. The wait's `timeout:` bounds one stay there;
+`max_visits: 20` on `trigger_coderabbit` bounds the number of round trips.
 
-**A capped multi-step loop** (`loops: review_cycle`). The CI-fix cycle, the
-comment-address cycle and a rejected reviewer choice all re-enter through
-`trigger_coderabbit`; a single `wait` step's `timeout:` bounds one sojourn
-there, but nothing bounds the number of round trips without `loops:`.
+A cap on one step of a loop binds only if every other step in that loop allows
+at least as many entries, because a step with no `max_visits:` defaults to 10.
+So each step in the cycle declares its own:
 
-**A `wait` step with a real payload.** `wait_for_mr`'s poller line is
-`TOKEN value` (`COMMENTS 3`), parsed with `emits: value` into a typed
-`comment_count` — not just a bare routing token.
+- The comment-address steps allow 20, one per round trip.
+- `fix_issues` and `fix_issues_push` allow 21: `ai_review_route` can send the
+  run through them once before the first trip.
+- `wait_for_mr` allows 40, because each `API_ERROR` re-poll enters it again.
+
+**A `wait` step with a real payload.** `wait_for_mr`'s poller prints a line such
+as `COMMENTS comment_count=3`: the token picks the outcome, and `emits: pairs`
+parses the rest into the integer `comment_count`.
 
 **A `human` step with a dynamic option list.** `choose_reviewers` uses
 `options_from:` over a runtime-computed reviewer list, so the outcome is

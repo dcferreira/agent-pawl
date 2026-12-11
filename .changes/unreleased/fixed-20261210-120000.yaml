@@ -1,0 +1,3 @@
+kind: fixed
+body: The manage-mr example's review cycle now allows the 20 round trips it declares. Other steps in the loop kept the default `max_visits:` of 10, so a run blocked after 10.
+time: 2026-12-10T12:00:00+01:00
