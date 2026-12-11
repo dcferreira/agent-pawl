@@ -17,11 +17,15 @@ args:                                 # pawl run manage-mr mr_url_arg=https://�
 
 state:
   vcs:             {type: string}
-  branch:          {type: string}
-  target_branch:   {type: string}
+  # The invariants below run after every step, starting with `entry`, and a
+  # `${key}` with no value and no default cannot render, which counts as a
+  # violation. These four are not set until later steps, so they default to "".
+  # (`all_set:` and `[ -n … ]` postconditions still fail on "".)
+  branch:          {type: string, default: ""}
+  target_branch:   {type: string, default: ""}
   mr_url:          {type: string}
-  mr_iid:          {type: string}
-  project_path:    {type: string}
+  mr_iid:          {type: string, default: ""}
+  project_path:    {type: string, default: ""}
   title:           {type: string}
   description_file: {type: string}
   findings:        {type: json,    default: []}
@@ -67,6 +71,9 @@ guards:
 
 invariants:
   - id: draft-until-assigned
+    # Contract: the script exits 0 when mr_iid is empty — before the MR exists
+    # there is nothing to protect. The guard sits in the script because only a
+    # command's first token is resolved against this file's directory.
     check: scripts/check-draft-invariant.sh ${project_path} ${mr_iid} ${reviewers_approved}
     message: >
       The MR was un-drafted or given reviewers before a reviewer-decision
@@ -76,7 +83,7 @@ invariants:
       `reviewers_approved` — no other step's `run:`/goal may emit that key —
       so this invariant is purely the title-rewrite/indirection backstop.
   - id: never-on-trunk
-    check: "[ ${branch} != ${target_branch} ] && [ ${branch} != main ] && [ ${branch} != master ]"
+    check: "[ -z ${branch} ] || { [ ${branch} != ${target_branch} ] && [ ${branch} != main ] && [ ${branch} != master ]; }"
     message: "The feature bookmark/branch is never the trunk."
 
 steps:

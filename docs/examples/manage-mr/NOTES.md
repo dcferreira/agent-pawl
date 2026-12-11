@@ -86,6 +86,12 @@ scripts here are placeholders, so these are guidance for whoever writes them.
   bot added as a reviewer, say) is not an assigned human reviewer. Filter by
   user type or an explicit bot list, or `draft-until-assigned` fires or passes
   wrongly.
+- **`check-draft-invariant.sh`: exit 0 before the MR exists.** The invariants
+  run after every step, including `entry`, when `mr_iid` and `project_path` are
+  still empty (they default to `""`). The script must exit 0 when `mr_iid` is
+  empty; otherwise every run blocks on its first step. The guard belongs in the
+  script because only a command's first token is resolved against the
+  workflow's directory.
 - **Commit messages: decode JSON strings.** A multi-line message taken from a
   JSON-encoded string without decoding is committed with literal escape text
   (such as `\u000a`) instead of newlines. Decode it with `jq -r`, or write the
