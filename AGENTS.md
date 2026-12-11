@@ -116,7 +116,7 @@ Makefile targets (all real, all in CI or documented for local use):
 - `make fmt-check` — `gofmt -l .`, fails if anything is unformatted, **does not rewrite**. This is
   what CI runs, not `make fmt`.
 - `make vet` — `go vet ./...`.
-- `make staticcheck` — pinned version (`v0.8.1`) run via `go run`, so no separate install needed.
+- `make staticcheck` — pinned version (`v0.8.2`) run via `go run`, so no separate install needed.
 - `make test-release-checks` — `bash scripts/release/test-checks.sh`, unit tests for
   `scripts/release/*.sh` against throwaway git fixture repos; no network. See `docs/releasing.md`.
 - `make check` — `fmt vet test test-install test-release-checks` (uses the rewriting `fmt`, so it's

@@ -258,7 +258,10 @@ func greenTestsEnforced(cmds ...docCmd) docScenario {
 	return s
 }
 
-const fixSed = `sed -i 's/return a - b/return a + b/' fixture.go`
+// The hidden sh commands below edit files with `sed ... > tmp && mv` rather
+// than `sed -i`: GNU sed takes `-i` alone, BSD sed (macOS) needs a suffix
+// argument after it, and no single `-i` spelling works on both.
+const fixSed = `sed 's/return a - b/return a + b/' fixture.go > fixture.go.tmp && mv fixture.go.tmp fixture.go`
 
 func submitFix() docCmd {
 	return pawlCmd("submit", "--run", "{run}", "--step", "fix_tests", "--json", `{"fix_summary":"Fixed Add to use + instead of -"}`)
@@ -340,7 +343,7 @@ var docScenarios = map[string]docScenario{
 		cmds: []docCmd{
 			hidden(exits(3, pawlCmd("run", "hello", "name=ada"))),
 			// Stamp the journal as written by a pawl one format ahead.
-			hidden(docCmd{sh: `sed -i 's/"format":2/"format":3/' "$PAWL_STATE_DIR"/*/hello/*/events.jsonl`}),
+			hidden(docCmd{sh: `for f in "$PAWL_STATE_DIR"/*/hello/*/events.jsonl; do sed 's/"format":2/"format":3/' "$f" > "$f.tmp" && mv "$f.tmp" "$f" || exit 1; done`}),
 			exits(4, pawlCmd("run", "hello")),
 			pawlCmd("status"),
 		},

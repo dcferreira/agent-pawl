@@ -138,8 +138,11 @@ and dispatch it with the Agent tool, passing `subagent_args:` (`model: sonnet`; 
 `Edit`, `Bash` go in the prompt, since the Agent tool has no per-call tool list). Here, standing in for that subagent, the fix is one line:
 
 ```
-$ sed -i 's/return a - b/return a + b/' fixture.go
+$ sed 's/return a - b/return a + b/' fixture.go > fixture.go.tmp && mv fixture.go.tmp fixture.go
 ```
+
+(Not `sed -i`: it takes no argument on GNU sed and needs one on macOS's BSD sed, so no single
+spelling of it works on both.)
 
 Then submit exactly the JSON object `return:` asked for, using the `submit with:` command printed
 above:

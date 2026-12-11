@@ -18,10 +18,10 @@ var runIDPattern = regexp.MustCompile(`\b[0-9a-f]{4}\b`)
 // setupWorkingCopy creates a fresh temp directory, chdirs into it (t.Chdir
 // restores on cleanup), and points PAWL_STATE_DIR at a separate fresh temp
 // directory so no test ever touches the real state directory. It returns
-// the working copy root.
+// the working copy root, symlink-resolved (see resolvedTempDir).
 func setupWorkingCopy(t *testing.T) string {
 	t.Helper()
-	root := t.TempDir()
+	root := resolvedTempDir(t)
 	t.Chdir(root)
 	t.Setenv(journal.EnvStateDir, t.TempDir())
 	// The enforcement gate is exercised in enforce_test.go; every other
@@ -37,6 +37,20 @@ func setupWorkingCopy(t *testing.T) string {
 	// Likewise the launcher path: the golden output tests expect plain `pawl`.
 	t.Setenv(envLauncher, "")
 	return root
+}
+
+// resolvedTempDir is t.TempDir() with symlinks resolved. pawl resolves the
+// working-copy root through symlinks (journal.ResolveRoot), so a test that
+// passes the unresolved path to journal helpers or compares it with pawl's
+// output disagrees with pawl wherever TMPDIR sits behind a symlink — on
+// macOS it is under /var, a symlink to /private/var.
+func resolvedTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 // writeWorkflow writes yaml as .claude/workflows/<name>.yaml under root.
